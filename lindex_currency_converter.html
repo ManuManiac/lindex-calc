@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LindeX Currency Converter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    @media (prefers-color-scheme: dark) {
+      ::-webkit-scrollbar-thumb {
+        background: #475569;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col items-center justify-start p-3 sm:p-6 transition-colors duration-200">
+
+  <!-- Main Container -->
+  <main class="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden my-2 sm:my-4">
+    
+    <!-- Header -->
+    <header class="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+          <svg class="w-6 h-6 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+          </svg>
+          LindeX Converter
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+          Official LindeX market sell/buy rates (no mid-market used)
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="statusDot" class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="refreshCountdown" class="text-xs font-medium text-slate-500 dark:text-slate-400">Loading...</span>
+        <button id="manualRefreshBtn" type="button" title="Refresh rates.json now" class="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:text-indigo-400 dark:hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Status & Warnings Area -->
+    <div class="px-5 sm:px-6 pt-4 space-y-2">
+      <!-- Timestamp Banner -->
+      <div id="timestampBanner" class="text-xs sm:text-sm px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <span id="lindexUpdatedText">LindeX rate updated: —</span>
+        <span id="staleBadge" class="hidden font-semibold text-red-600 dark:text-red-400 flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+          </svg>
+          Data older than 2 hours!
+        </span>
+      </div>
+
+      <!-- Error / Fetch Warning Banner -->
+      <div id="errorBanner" class="hidden text-xs sm:text-sm px-3.5 py-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300"></div>
+
+      <!-- Fallback Notice Banner (when 1h === 0) -->
+      <div id="fallbackBanner" class="hidden text-xs sm:text-sm px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 flex items-start gap-2">
+        <svg class="w-4 h-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+        </svg>
+        <span id="fallbackText"></span>
+      </div>
+    </div>
+
+    <!-- Converter Body -->
+    <section class="p-5 sm:p-6 space-y-6">
+
+      <!-- Mode Toggle (Mode A vs Mode B) -->
+      <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+        <button id="modeHaveBtn" type="button" class="py-2.5 px-3 rounded-lg text-sm font-semibold transition shadow-sm bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400">
+          I have L$
+        </button>
+        <button id="modeNeedBtn" type="button" class="py-2.5 px-3 rounded-lg text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+          I need money
+        </button>
+      </div>
+
+      <!-- Amount & Currency Input -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="sm:col-span-2">
+          <label for="amountInput" id="amountLabel" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Amount to Sell (L$)
+          </label>
+          <input
+            id="amountInput"
+            type="number"
+            min="0"
+            step="any"
+            value="10000"
+            class="w-full px-4 py-3 text-lg font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="0"
+          >
+        </div>
+
+        <div id="currencySelectWrapper" class="hidden">
+          <label for="fiatSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Target Currency
+          </label>
+          <select
+            id="fiatSelect"
+            class="w-full px-4 py-3 text-lg font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="VND">VND (₫)</option>
+          </select>
+        </div>
+
+        <div id="lindenBadgeWrapper">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Currency
+          </label>
+          <div class="w-full px-4 py-3 text-lg font-semibold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300">
+            L$ (Linden)
+          </div>
+        </div>
+      </div>
+
+      <!-- Rate Selection Dropdown (1h/1d + min/max) & Override -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="rateOptionSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            LindeX Market Sell Rate (ms_*)
+          </label>
+          <select
+            id="rateOptionSelect"
+            class="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <!-- Populated dynamically -->
+          </select>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="manualRateInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Override LindeX Rate (L$/USD)
+            </label>
+            <button id="clearRateOverride" type="button" class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline hidden">Reset</button>
+          </div>
+          <input
+            id="manualRateInput"
+            type="number"
+            min="0.01"
+            step="any"
+            placeholder="Auto from rates.json"
+            class="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+        </div>
+      </div>
+
+      <!-- Active Rate Summary Pill -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/70">
+        <span class="text-xs font-medium text-indigo-800 dark:text-indigo-300" id="activeRateLabel">
+          Active rate: —
+        </span>
+        <span class="text-sm font-bold text-indigo-900 dark:text-indigo-200" id="activeRateValue">
+          — L$ / US$1
+        </span>
+      </div>
+
+      <!-- Mode B Highlight Banner (L$ needed to sell) -->
+      <div id="modeBHighlight" class="hidden p-4 rounded-2xl bg-indigo-600 text-white shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-indigo-200">You must sell (rounded UP to next whole L$)</div>
+          <div id="modeBSubtitle" class="text-xs text-indigo-100 mt-0.5">Working backwards through all enabled fees</div>
+        </div>
+        <div id="modeBLindenNeeded" class="text-2xl sm:text-3xl font-bold tracking-tight">L$0</div>
+      </div>
+
+      <!-- 2 Side-by-Side Result Cards (Always Visible) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Card 1: WITHOUT Tilia fee -->
+        <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">Final amount WITHOUT Tilia fee</h2>
+              <p id="cardWithoutSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">LindeX fee only (if enabled)</p>
+            </div>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">Gross</span>
+          </div>
+          <div class="space-y-2.5">
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">USD</span>
+              <span id="withoutUsd" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">$0.00</span>
+            </div>
+            <div class="flex items-baseline justify-between border-t border-slate-200/70 dark:border-slate-700/70 pt-2">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">EUR <span class="text-[10px] font-normal">(FX)</span></span>
+              <span id="withoutEur" class="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-200">€0.00</span>
+            </div>
+            <div class="flex items-baseline justify-between border-t border-slate-200/70 dark:border-slate-700/70 pt-2">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">VND <span class="text-[10px] font-normal">(FX)</span></span>
+              <span id="withoutVnd" class="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-200">0 ₫</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: WITH Tilia fee -->
+        <div class="p-4 sm:p-5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/80 flex flex-col justify-between space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-emerald-900 dark:text-emerald-200">Final amount WITH Tilia fee</h2>
+              <p class="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">LindeX + Tilia + other fees</p>
+            </div>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-200/80 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300">Net</span>
+          </div>
+          <div class="space-y-2.5">
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">USD</span>
+              <span id="withUsd" class="text-xl sm:text-2xl font-bold text-emerald-900 dark:text-emerald-100">$0.00</span>
+            </div>
+            <div class="flex items-baseline justify-between border-t border-emerald-200/70 dark:border-emerald-800/60 pt-2">
+              <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">EUR <span class="text-[10px] font-normal">(FX)</span></span>
+              <span id="withEur" class="text-base sm:text-lg font-semibold text-emerald-900 dark:text-emerald-200">€0.00</span>
+            </div>
+            <div class="flex items-baseline justify-between border-t border-emerald-200/70 dark:border-emerald-800/60 pt-2">
+              <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">VND <span class="text-[10px] font-normal">(FX)</span></span>
+              <span id="withVnd" class="text-base sm:text-lg font-semibold text-emerald-900 dark:text-emerald-200">0 ₫</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Copy Result Button & Toast -->
+      <div class="flex items-center justify-end gap-3">
+        <span id="copyToast" class="text-xs font-medium text-emerald-600 dark:text-emerald-400 opacity-0 transition-opacity duration-300">Copied to clipboard!</span>
+        <button id="copyResultBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 transition shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          Copy result
+        </button>
+      </div>
+
+      <!-- Breakdown Table -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">Fee & Conversion Breakdown</h3>
+          <span id="totalPctLostBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">Total lost: 0.00%</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">L$ amount sold</td>
+                <td id="bdLinden" class="px-4 py-2.5 text-right font-semibold text-slate-900 dark:text-white">L$0</td>
+              </tr>
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">Gross USD at LindeX rate</td>
+                <td id="bdGrossUsd" class="px-4 py-2.5 text-right font-semibold text-slate-900 dark:text-white">$0.00</td>
+              </tr>
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">Minus LindeX fee <span id="bdLindexNote" class="text-xs text-slate-400"></span></td>
+                <td id="bdLindexFee" class="px-4 py-2.5 text-right font-medium text-rose-600 dark:text-rose-400">−$0.00</td>
+              </tr>
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">Minus Tilia fee <span id="bdTiliaNote" class="text-xs text-slate-400"></span></td>
+                <td id="bdTiliaFee" class="px-4 py-2.5 text-right font-medium text-rose-600 dark:text-rose-400">−$0.00</td>
+              </tr>
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">Minus Other fees <span id="bdOtherNote" class="text-xs text-slate-400"></span></td>
+                <td id="bdOtherFee" class="px-4 py-2.5 text-right font-medium text-rose-600 dark:text-rose-400">−$0.00</td>
+              </tr>
+              <tr class="bg-slate-50/70 dark:bg-slate-800/40 font-semibold">
+                <td class="px-4 py-2.5 text-slate-800 dark:text-slate-200">Total fees lost</td>
+                <td id="bdTotalFees" class="px-4 py-2.5 text-right text-rose-700 dark:text-rose-400">−$0.00 (0.00%)</td>
+              </tr>
+              <tr class="bg-emerald-50/50 dark:bg-emerald-950/20 font-bold">
+                <td class="px-4 py-3 text-emerald-900 dark:text-emerald-200">Net USD</td>
+                <td id="bdNetUsd" class="px-4 py-3 text-right text-emerald-900 dark:text-emerald-200">$0.00</td>
+              </tr>
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">EUR <span class="text-xs text-slate-400">(FX rate, not LindeX)</span></td>
+                <td id="bdNetEur" class="px-4 py-2.5 text-right font-semibold text-slate-900 dark:text-white">€0.00</td>
+              </tr>
+              <tr class="bg-white dark:bg-slate-900">
+                <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">VND <span class="text-xs text-slate-400">(FX rate, not LindeX)</span></td>
+                <td id="bdNetVnd" class="px-4 py-2.5 text-right font-semibold text-slate-900 dark:text-white">0 ₫</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Fee Settings Card -->
+      <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">Fee Settings</h2>
+          <button id="resetFeesBtn" type="button" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Reset defaults</button>
+        </div>
+
+        <!-- LindeX Fee -->
+        <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="applyLindexFee" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+              <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Apply LindeX fee</span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <input id="lindexFeePct" type="number" min="0" max="99" step="0.1" value="5" class="w-20 px-2.5 py-1.5 text-sm font-medium text-right rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <span class="text-sm text-slate-500 dark:text-slate-400">%</span>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Linden Lab says quoted market rates may already include fees; untick to avoid double-counting.
+          </p>
+        </div>
+
+        <!-- Tilia Fee -->
+        <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Tilia Payout Fee</span>
+            <span class="text-[11px] text-slate-400">max(min, afterLindex × % + fixed)</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="tiliaFeePct" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Percentage (%)</label>
+              <input id="tiliaFeePct" type="number" min="0" max="99" step="0.1" value="5" class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label for="tiliaFeeFixed" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Fixed fee (USD)</label>
+              <input id="tiliaFeeFixed" type="number" min="0" step="0.01" value="0" class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label for="tiliaFeeMin" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Minimum fee (USD)</label>
+              <input id="tiliaFeeMin" type="number" min="0" step="0.01" value="0" class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+        </div>
+
+        <!-- Other Fee -->
+        <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 space-y-2">
+          <span class="text-sm font-semibold text-slate-800 dark:text-slate-200 block">Other fee (PayPal / bank / currency conversion)</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="otherFeeUsd" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Fixed amount (USD)</label>
+              <input id="otherFeeUsd" type="number" min="0" step="0.01" value="0" class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label for="otherFeePct" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Percentage (%)</label>
+              <input id="otherFeePct" type="number" min="0" max="99" step="0.1" value="0" class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FX Rate Overrides -->
+      <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              FX Rates (USD → EUR / VND)
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              FX rate, not LindeX <span id="fxSourceMeta"></span>
+            </p>
+          </div>
+          <button id="clearFxOverrides" type="button" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline hidden">
+            Reset FX overrides
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="manualEurInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              EUR per 1 USD <span id="eurFeedHint" class="text-slate-400"></span>
+            </label>
+            <input
+              id="manualEurInput"
+              type="number"
+              min="0.0001"
+              step="any"
+              placeholder="Auto from rates.json"
+              class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+          </div>
+          <div>
+            <label for="manualVndInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              VND per 1 USD <span id="vndFeedHint" class="text-slate-400"></span>
+            </label>
+            <input
+              id="manualVndInput"
+              type="number"
+              min="1"
+              step="any"
+              placeholder="Auto from rates.json"
+              class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Footer -->
+    <footer class="px-5 sm:px-6 py-3.5 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
+      <span>Source: <code class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1 py-0.5 rounded">./rates.json</code> (auto-reloads every 15m)</span>
+      <span>Conservative default: highest L$/USD when selling (ms_1h_max_rate).</span>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      // ============================================================
+      // DEFAULT FEE CONSTANTS (editable in the UI)
+      // ============================================================
+      const DEFAULT_APPLY_LINDEX_FEE = true;
+      const DEFAULT_LINDEX_FEE_PCT = 5;     // %
+      const DEFAULT_TILIA_FEE_PCT = 5;      // %
+      const DEFAULT_TILIA_FEE_FIXED = 0;    // USD
+      const DEFAULT_TILIA_FEE_MIN = 0;      // USD
+      const DEFAULT_OTHER_FEE_USD = 0;      // USD
+      const DEFAULT_OTHER_FEE_PCT = 0;      // %
+
+      // Feed constants
+      const RATES_URL = './rates.json';
+      const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+      const STALE_THRESHOLD_SEC = 2 * 60 * 60;    // 2 hours
+
+      // Application state
+      const state = {
+        mode: 'have', // 'have' (Mode A: I have L$) or 'need' (Mode B: I need money)
+        data: null,
+        nextRefreshAt: Date.now() + REFRESH_INTERVAL_MS,
+        countdownTimer: null,
+        refreshTimer: null,
+        lastSummaryText: '',
+      };
+
+      // DOM references
+      const el = {
+        statusDot: document.getElementById('statusDot'),
+        refreshCountdown: document.getElementById('refreshCountdown'),
+        manualRefreshBtn: document.getElementById('manualRefreshBtn'),
+        timestampBanner: document.getElementById('timestampBanner'),
+        lindexUpdatedText: document.getElementById('lindexUpdatedText'),
+        staleBadge: document.getElementById('staleBadge'),
+        errorBanner: document.getElementById('errorBanner'),
+        fallbackBanner: document.getElementById('fallbackBanner'),
+        fallbackText: document.getElementById('fallbackText'),
+        modeHaveBtn: document.getElementById('modeHaveBtn'),
+        modeNeedBtn: document.getElementById('modeNeedBtn'),
+        amountLabel: document.getElementById('amountLabel'),
+        amountInput: document.getElementById('amountInput'),
+        currencySelectWrapper: document.getElementById('currencySelectWrapper'),
+        lindenBadgeWrapper: document.getElementById('lindenBadgeWrapper'),
+        fiatSelect: document.getElementById('fiatSelect'),
+        rateOptionSelect: document.getElementById('rateOptionSelect'),
+        manualRateInput: document.getElementById('manualRateInput'),
+        clearRateOverride: document.getElementById('clearRateOverride'),
+        activeRateLabel: document.getElementById('activeRateLabel'),
+        activeRateValue: document.getElementById('activeRateValue'),
+        modeBHighlight: document.getElementById('modeBHighlight'),
+        modeBSubtitle: document.getElementById('modeBSubtitle'),
+        modeBLindenNeeded: document.getElementById('modeBLindenNeeded'),
+        cardWithoutSubtitle: document.getElementById('cardWithoutSubtitle'),
+        withoutUsd: document.getElementById('withoutUsd'),
+        withoutEur: document.getElementById('withoutEur'),
+        withoutVnd: document.getElementById('withoutVnd'),
+        withUsd: document.getElementById('withUsd'),
+        withEur: document.getElementById('withEur'),
+        withVnd: document.getElementById('withVnd'),
+        copyResultBtn: document.getElementById('copyResultBtn'),
+        copyToast: document.getElementById('copyToast'),
+        totalPctLostBadge: document.getElementById('totalPctLostBadge'),
+        bdLinden: document.getElementById('bdLinden'),
+        bdGrossUsd: document.getElementById('bdGrossUsd'),
+        bdLindexNote: document.getElementById('bdLindexNote'),
+        bdLindexFee: document.getElementById('bdLindexFee'),
+        bdTiliaNote: document.getElementById('bdTiliaNote'),
+        bdTiliaFee: document.getElementById('bdTiliaFee'),
+        bdOtherNote: document.getElementById('bdOtherNote'),
+        bdOtherFee: document.getElementById('bdOtherFee'),
+        bdTotalFees: document.getElementById('bdTotalFees'),
+        bdNetUsd: document.getElementById('bdNetUsd'),
+        bdNetEur: document.getElementById('bdNetEur'),
+        bdNetVnd: document.getElementById('bdNetVnd'),
+        applyLindexFee: document.getElementById('applyLindexFee'),
+        lindexFeePct: document.getElementById('lindexFeePct'),
+        tiliaFeePct: document.getElementById('tiliaFeePct'),
+        tiliaFeeFixed: document.getElementById('tiliaFeeFixed'),
+        tiliaFeeMin: document.getElementById('tiliaFeeMin'),
+        otherFeeUsd: document.getElementById('otherFeeUsd'),
+        otherFeePct: document.getElementById('otherFeePct'),
+        resetFeesBtn: document.getElementById('resetFeesBtn'),
+        fxSourceMeta: document.getElementById('fxSourceMeta'),
+        manualEurInput: document.getElementById('manualEurInput'),
+        manualVndInput: document.getElementById('manualVndInput'),
+        eurFeedHint: document.getElementById('eurFeedHint'),
+        vndFeedHint: document.getElementById('vndFeedHint'),
+        clearFxOverrides: document.getElementById('clearFxOverrides'),
+      };
+
+      /**
+       * Initialize fee inputs from top-level constants.
+       */
+      function applyDefaultFees() {
+        el.applyLindexFee.checked = DEFAULT_APPLY_LINDEX_FEE;
+        el.lindexFeePct.value = DEFAULT_LINDEX_FEE_PCT;
+        el.tiliaFeePct.value = DEFAULT_TILIA_FEE_PCT;
+        el.tiliaFeeFixed.value = DEFAULT_TILIA_FEE_FIXED;
+        el.tiliaFeeMin.value = DEFAULT_TILIA_FEE_MIN;
+        el.otherFeeUsd.value = DEFAULT_OTHER_FEE_USD;
+        el.otherFeePct.value = DEFAULT_OTHER_FEE_PCT;
+      }
+
+      /**
+       * Populate the 1h/1d + min/max dropdown for Market Sell (ms_*).
+       * Conservative default: 1h max (highest L$/USD gives fewest USD per L$).
+       */
+      function populateRateOptions() {
+        const options = [
+          { value: '1h_max', label: '1h Max (Conservative — fewest USD/L$)' },
+          { value: '1d_max', label: '1d Max (Conservative — fewest USD/L$)' },
+          { value: '1h_min', label: '1h Min (Best-case sell rate)' },
+          { value: '1d_min', label: '1d Min (Best-case sell rate)' },
+        ];
+        el.rateOptionSelect.innerHTML = options
+          .map(opt => `<option value="${opt.value}">${opt.label}</option>`)
+          .join('');
+        el.rateOptionSelect.value = '1h_max';
+      }
+
+      /**
+       * Switch between Mode A ("I have L$") and Mode B ("I need money").
+       */
+      function setMode(mode) {
+        state.mode = mode;
+        const isHave = mode === 'have';
+
+        el.modeHaveBtn.className = isHave
+          ? 'py-2.5 px-3 rounded-lg text-sm font-semibold transition shadow-sm bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400'
+          : 'py-2.5 px-3 rounded-lg text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+
+        el.modeNeedBtn.className = !isHave
+          ? 'py-2.5 px-3 rounded-lg text-sm font-semibold transition shadow-sm bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400'
+          : 'py-2.5 px-3 rounded-lg text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+
+        el.amountLabel.textContent = isHave ? 'Amount to Sell (L$)' : 'Net Amount Wanted';
+        el.currencySelectWrapper.classList.toggle('hidden', isHave);
+        el.lindenBadgeWrapper.classList.toggle('hidden', !isHave);
+        el.modeBHighlight.classList.toggle('hidden', isHave);
+
+        recalculate();
+      }
+
+      /**
+       * Fetch ./rates.json with cache: "no-store".
+       */
+      async function loadRates() {
+        el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+        el.errorBanner.classList.add('hidden');
+
+        try {
+          const response = await fetch(RATES_URL, { cache: 'no-store' });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status} while loading ${RATES_URL}`);
+          }
+          const json = await response.json();
+          if (!json || !json.lindex || !json.fx) {
+            throw new Error('Invalid JSON structure in rates.json (missing lindex or fx).');
+          }
+
+          state.data = json;
+          state.nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS;
+          updateMetadataUI();
+          recalculate();
+        } catch (err) {
+          el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-red-500';
+          el.errorBanner.textContent = `Could not load ./rates.json: ${err.message}. You can still enter manual override rates below.`;
+          el.errorBanner.classList.remove('hidden');
+          recalculate();
+        }
+      }
+
+      /**
+       * Update timestamp, staleness warning, and FX metadata UI.
+       */
+      function updateMetadataUI() {
+        if (!state.data) return;
+        const { lindex, fx } = state.data;
+
+        const updatedSlt = lindex.updated_slt || 'Unknown';
+        el.lindexUpdatedText.textContent = `LindeX rate updated: ${updatedSlt} (Pacific time)`;
+
+        const updatedUnix = Number(lindex.updated_unix);
+        const nowUnix = Math.floor(Date.now() / 1000);
+        const isStale = Number.isFinite(updatedUnix) && (nowUnix - updatedUnix) > STALE_THRESHOLD_SEC;
+
+        if (isStale) {
+          el.staleBadge.classList.remove('hidden');
+          el.timestampBanner.className =
+            'text-xs sm:text-sm px-3.5 py-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 flex flex-wrap items-center justify-between gap-2';
+          el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-red-500';
+        } else {
+          el.staleBadge.classList.add('hidden');
+          el.timestampBanner.className =
+            'text-xs sm:text-sm px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2';
+          el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-500';
+        }
+
+        const eurVal = Number(fx.EUR);
+        const vndVal = Number(fx.VND);
+        el.eurFeedHint.textContent = Number.isFinite(eurVal) && eurVal > 0 ? `(feed: ${eurVal})` : '';
+        el.vndFeedHint.textContent = Number.isFinite(vndVal) && vndVal > 0 ? `(feed: ${vndVal.toLocaleString()})` : '';
+
+        const parts = [];
+        if (fx.source) parts.push(fx.source);
+        if (fx.updated) parts.push(fx.updated);
+        el.fxSourceMeta.textContent = parts.length ? `· ${parts.join(' · ')}` : '';
+      }
+
+      /**
+       * Resolve active LindeX rate (L$ per US$1), checking manual override and 1h->1d fallback.
+       */
+      function getActiveLindexRate() {
+        const manualVal = parseFloat(el.manualRateInput.value);
+        el.clearRateOverride.classList.toggle('hidden', !el.manualRateInput.value);
+
+        if (Number.isFinite(manualVal) && manualVal > 0) {
+          el.fallbackBanner.classList.add('hidden');
+          return { rate: manualVal, label: 'Manual LindeX override' };
+        }
+
+        if (!state.data || !state.data.lindex) {
+          el.fallbackBanner.classList.add('hidden');
+          return { rate: null, label: 'No rate loaded' };
+        }
+
+        const lindex = state.data.lindex;
+        const [win, bound] = el.rateOptionSelect.value.split('_');
+        const primaryKey = `ms_${win}_${bound}_rate`;
+        let rate = Number(lindex[primaryKey]);
+        let usedKey = primaryKey;
+        let fellBack = false;
+
+        if (win === '1h' && (!Number.isFinite(rate) || rate === 0)) {
+          const fallbackKey = `ms_1d_${bound}_rate`;
+          const fallbackRate = Number(lindex[fallbackKey]);
+          if (Number.isFinite(fallbackRate) && fallbackRate > 0) {
+            rate = fallbackRate;
+            usedKey = fallbackKey;
+            fellBack = true;
+          }
+        }
+
+        if (fellBack) {
+          el.fallbackText.textContent = `No trades in ${primaryKey} (value is 0). Automatically fell back to ${usedKey}.`;
+          el.fallbackBanner.classList.remove('hidden');
+        } else {
+          el.fallbackBanner.classList.add('hidden');
+        }
+
+        if (!Number.isFinite(rate) || rate <= 0) {
+          return { rate: null, label: `Invalid/zero rate (${usedKey})` };
+        }
+
+        const winText = usedKey.includes('_1h_') ? '1h' : '1d';
+        return { rate, label: `Market Sell (${winText} ${bound} · ${usedKey})` };
+      }
+
+      /**
+       * Resolve EUR and VND FX rates (manual override takes precedence).
+       */
+      function getActiveFxRates() {
+        const hasOverride = Boolean(el.manualEurInput.value || el.manualVndInput.value);
+        el.clearFxOverrides.classList.toggle('hidden', !hasOverride);
+
+        const feedEur = state.data && state.data.fx ? Number(state.data.fx.EUR) : NaN;
+        const feedVnd = state.data && state.data.fx ? Number(state.data.fx.VND) : NaN;
+
+        const manualEur = parseFloat(el.manualEurInput.value);
+        const manualVnd = parseFloat(el.manualVndInput.value);
+
+        return {
+          EUR: Number.isFinite(manualEur) && manualEur > 0 ? manualEur : (Number.isFinite(feedEur) && feedEur > 0 ? feedEur : null),
+          VND: Number.isFinite(manualVnd) && manualVnd > 0 ? manualVnd : (Number.isFinite(feedVnd) && feedVnd > 0 ? feedVnd : null),
+        };
+      }
+
+      /**
+       * Read current fee settings from UI.
+       */
+      function getFeeSettings() {
+        const applyLindex = el.applyLindexFee.checked;
+        const lindexPct = Math.max(0, Math.min(99, parseFloat(el.lindexFeePct.value) || 0)) / 100;
+        const tiliaPct = Math.max(0, Math.min(99, parseFloat(el.tiliaFeePct.value) || 0)) / 100;
+        const tiliaFixed = Math.max(0, parseFloat(el.tiliaFeeFixed.value) || 0);
+        const tiliaMin = Math.max(0, parseFloat(el.tiliaFeeMin.value) || 0);
+        const otherUsd = Math.max(0, parseFloat(el.otherFeeUsd.value) || 0);
+        const otherPct = Math.max(0, Math.min(99, parseFloat(el.otherFeePct.value) || 0)) / 100;
+
+        return {
+          applyLindex,
+          lindexPct: applyLindex ? lindexPct : 0,
+          lindexPctRaw: lindexPct,
+          tiliaPct,
+          tiliaFixed,
+          tiliaMin,
+          otherUsd,
+          otherPct,
+        };
+      }
+
+      /**
+       * Given L$ sold and LindeX rate, calculate forward through all fees.
+       */
+      function computeForward(lindenAmount, rate, fees) {
+        const grossUsd = lindenAmount / rate;
+        const lindexFee = grossUsd * fees.lindexPct;
+        const afterLindex = grossUsd - lindexFee;
+
+        // Tilia fee = max(minimum, gross_after_lindex * pct + fixed)
+        const tiliaFee = afterLindex > 0
+          ? Math.max(fees.tiliaMin, afterLindex * fees.tiliaPct + fees.tiliaFixed)
+          : 0;
+        const afterTilia = Math.max(0, afterLindex - tiliaFee);
+
+        // Other fee applied on amount after Tilia
+        const otherFee = afterTilia > 0
+          ? (afterTilia * fees.otherPct + fees.otherUsd)
+          : 0;
+        const netUsd = Math.max(0, afterTilia - otherFee);
+
+        const totalFees = grossUsd - netUsd;
+        const totalPctLost = grossUsd > 0 ? (totalFees / grossUsd) * 100 : 0;
+
+        return {
+          lindenAmount,
+          grossUsd,
+          lindexFee,
+          afterLindex,
+          tiliaFee,
+          afterTilia,
+          otherFee,
+          netUsd,
+          totalFees,
+          totalPctLost,
+        };
+      }
+
+      /**
+       * Mode B: Given target net USD, solve backwards through all fees (including
+       * fixed + minimum Tilia fee) for the required gross_after_lindex, then gross USD,
+       * then L$ rounded UP to the next whole L$.
+       */
+      function computeLindenNeededForNetUsd(targetNetUsd, rate, fees) {
+        if (targetNetUsd <= 0) return 0;
+
+        // Step 1: Reverse Other fees: netUsd = afterTilia * (1 - otherPct) - otherUsd
+        const afterTilia = (targetNetUsd + fees.otherUsd) / (1 - fees.otherPct);
+
+        // Step 2: Reverse Tilia fee: afterTilia = afterLindex - max(min, afterLindex * pct + fixed)
+        // Case A (percentage+fixed branch): afterLindex = (afterTilia + fixed) / (1 - pct)
+        const candPct = (afterTilia + fees.tiliaFixed) / (1 - fees.tiliaPct);
+        // Case B (minimum fee branch): afterLindex = afterTilia + min
+        const candMin = afterTilia + fees.tiliaMin;
+
+        // Pick whichever candidate satisfies the piecewise max() condition
+        let afterLindex;
+        if (candPct * fees.tiliaPct + fees.tiliaFixed >= fees.tiliaMin) {
+          afterLindex = candPct;
+        } else {
+          afterLindex = candMin;
+        }
+
+        // Step 3: Reverse LindeX fee
+        const grossUsd = afterLindex / (1 - fees.lindexPct);
+
+        // Step 4: Convert USD -> L$ at LindeX rate and round UP to next whole L$
+        return Math.ceil(grossUsd * rate);
+      }
+
+      function fmt(num, decimals = 2) {
+        return num.toLocaleString(undefined, {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        });
+      }
+
+      /**
+       * Main calculation and UI render.
+       */
+      function recalculate() {
+        const { rate, label } = getActiveLindexRate();
+        const fx = getActiveFxRates();
+        const fees = getFeeSettings();
+        const inputVal = parseFloat(el.amountInput.value);
+
+        el.activeRateLabel.textContent = label;
+        el.activeRateValue.textContent = rate ? `${fmt(rate, 2)} L$ / US$1` : '— L$ / US$1';
+
+        if (!rate || !Number.isFinite(inputVal) || inputVal < 0) {
+          el.withoutUsd.textContent = '$0.00';
+          el.withoutEur.textContent = '€0.00';
+          el.withoutVnd.textContent = '0 ₫';
+          el.withUsd.textContent = '$0.00';
+          el.withEur.textContent = '€0.00';
+          el.withVnd.textContent = '0 ₫';
+          el.modeBLindenNeeded.textContent = 'L$0';
+          return;
+        }
+
+        let lindenToSell = 0;
+
+        if (state.mode === 'have') {
+          lindenToSell = inputVal;
+        } else {
+          const fiat = el.fiatSelect.value;
+          let targetNetUsd = null;
+          if (fiat === 'USD') targetNetUsd = inputVal;
+          else if (fiat === 'EUR' && fx.EUR) targetNetUsd = inputVal / fx.EUR;
+          else if (fiat === 'VND' && fx.VND) targetNetUsd = inputVal / fx.VND;
+
+          if (targetNetUsd === null) {
+            el.modeBSubtitle.textContent = `Missing ${fiat} FX rate — enter a manual override below.`;
+            el.modeBLindenNeeded.textContent = '—';
+            return;
+          }
+
+          lindenToSell = computeLindenNeededForNetUsd(targetNetUsd, rate, fees);
+          el.modeBSubtitle.textContent = `To net ${fiat === 'USD' ? '$' + fmt(inputVal, 2) : fiat === 'EUR' ? '€' + fmt(inputVal, 2) : fmt(inputVal, 0) + ' ₫'} (≈ $${fmt(targetNetUsd, 2)}) after all fees`;
+          el.modeBLindenNeeded.textContent = `L$${fmt(lindenToSell, 0)}`;
+        }
+
+        const res = computeForward(lindenToSell, rate, fees);
+
+        // Card 1: WITHOUT Tilia fee (LindeX fee only, if enabled)
+        const withoutUsd = res.afterLindex;
+        el.cardWithoutSubtitle.textContent = fees.applyLindex
+          ? `After ${fmt(fees.lindexPct * 100, 1)}% LindeX fee only`
+          : 'LindeX fee not applied (gross USD)';
+        el.withoutUsd.textContent = `$${fmt(withoutUsd, 2)}`;
+        el.withoutEur.textContent = fx.EUR ? `€${fmt(withoutUsd * fx.EUR, 2)}` : '—';
+        el.withoutVnd.textContent = fx.VND ? `${fmt(withoutUsd * fx.VND, 0)} ₫` : '—';
+
+        // Card 2: WITH Tilia fee (LindeX + Tilia + other)
+        el.withUsd.textContent = `$${fmt(res.netUsd, 2)}`;
+        el.withEur.textContent = fx.EUR ? `€${fmt(res.netUsd * fx.EUR, 2)}` : '—';
+        el.withVnd.textContent = fx.VND ? `${fmt(res.netUsd * fx.VND, 0)} ₫` : '—';
+
+        // Breakdown table
+        el.bdLinden.textContent = `L$${fmt(res.lindenAmount, 0)}`;
+        el.bdGrossUsd.textContent = `$${fmt(res.grossUsd, 2)}`;
+        el.bdLindexNote.textContent = fees.applyLindex ? `(${fmt(fees.lindexPct * 100, 1)}%)` : '(off)';
+        el.bdLindexFee.textContent = `−$${fmt(res.lindexFee, 2)}`;
+
+        const tiliaNotes = [`${fmt(fees.tiliaPct * 100, 1)}%`];
+        if (fees.tiliaFixed > 0) tiliaNotes.push(`+$${fmt(fees.tiliaFixed, 2)}`);
+        if (fees.tiliaMin > 0) tiliaNotes.push(`min $${fmt(fees.tiliaMin, 2)}`);
+        el.bdTiliaNote.textContent = `(${tiliaNotes.join(' ')})`;
+        el.bdTiliaFee.textContent = `−$${fmt(res.tiliaFee, 2)}`;
+
+        const otherNotes = [];
+        if (fees.otherPct > 0) otherNotes.push(`${fmt(fees.otherPct * 100, 1)}%`);
+        if (fees.otherUsd > 0) otherNotes.push(`$${fmt(fees.otherUsd, 2)}`);
+        el.bdOtherNote.textContent = otherNotes.length ? `(${otherNotes.join(' + ')})` : '(0)';
+        el.bdOtherFee.textContent = `−$${fmt(res.otherFee, 2)}`;
+
+        el.bdTotalFees.textContent = `−$${fmt(res.totalFees, 2)} (${fmt(res.totalPctLost, 2)}%)`;
+        el.totalPctLostBadge.textContent = `Total lost: ${fmt(res.totalPctLost, 2)}%`;
+
+        el.bdNetUsd.textContent = `$${fmt(res.netUsd, 2)}`;
+        el.bdNetEur.textContent = fx.EUR ? `€${fmt(res.netUsd * fx.EUR, 2)}` : '—';
+        el.bdNetVnd.textContent = fx.VND ? `${fmt(res.netUsd * fx.VND, 0)} ₫` : '—';
+
+        // Store summary text for Copy Result button
+        state.lastSummaryText = [
+          `LindeX Conversion (${state.mode === 'have' ? 'I have L$' : 'I need money'})`,
+          `Rate: ${fmt(rate, 2)} L$/US$1 (${label})`,
+          `L$ Sold: L$${fmt(res.lindenAmount, 0)}`,
+          `Gross USD: $${fmt(res.grossUsd, 2)}`,
+          `WITHOUT Tilia fee: $${fmt(withoutUsd, 2)}` + (fx.EUR ? ` | €${fmt(withoutUsd * fx.EUR, 2)}` : '') + (fx.VND ? ` | ${fmt(withoutUsd * fx.VND, 0)} ₫` : ''),
+          `WITH Tilia & all fees: $${fmt(res.netUsd, 2)}` + (fx.EUR ? ` | €${fmt(res.netUsd * fx.EUR, 2)}` : '') + (fx.VND ? ` | ${fmt(res.netUsd * fx.VND, 0)} ₫` : ''),
+          `Total fees lost: $${fmt(res.totalFees, 2)} (${fmt(res.totalPctLost, 2)}%)`,
+        ].join('\n');
+      }
+
+      /**
+       * Copy result summary using execCommand fallback (iFrame-safe).
+       */
+      function copyResult() {
+        if (!state.lastSummaryText) return;
+        const textarea = document.createElement('textarea');
+        textarea.value = state.lastSummaryText;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          el.copyToast.classList.remove('opacity-0');
+          setTimeout(() => el.copyToast.classList.add('opacity-0'), 2000);
+        } catch (e) {
+          // silent fallback
+        }
+        document.body.removeChild(textarea);
+      }
+
+      /**
+       * Update countdown label for next 15-minute auto-reload.
+       */
+      function startCountdown() {
+        if (state.countdownTimer) clearInterval(state.countdownTimer);
+        state.countdownTimer = setInterval(() => {
+          const remainingMs = Math.max(0, state.nextRefreshAt - Date.now());
+          const mins = Math.floor(remainingMs / 60000);
+          const secs = Math.floor((remainingMs % 60000) / 1000);
+          el.refreshCountdown.textContent = `Next refresh ${mins}:${String(secs).padStart(2, '0')}`;
+        }, 1000);
+      }
+
+      // Event Listeners
+      el.modeHaveBtn.addEventListener('click', () => setMode('have'));
+      el.modeNeedBtn.addEventListener('click', () => setMode('need'));
+      el.copyResultBtn.addEventListener('click', copyResult);
+
+      const recalcInputs = [
+        el.amountInput, el.fiatSelect, el.rateOptionSelect,
+        el.manualRateInput, el.manualEurInput, el.manualVndInput,
+        el.applyLindexFee, el.lindexFeePct,
+        el.tiliaFeePct, el.tiliaFeeFixed, el.tiliaFeeMin,
+        el.otherFeeUsd, el.otherFeePct,
+      ];
+      recalcInputs.forEach(input => {
+        input.addEventListener('input', recalculate);
+        input.addEventListener('change', recalculate);
+      });
+
+      el.resetFeesBtn.addEventListener('click', () => {
+        applyDefaultFees();
+        recalculate();
+      });
+
+      el.clearRateOverride.addEventListener('click', () => {
+        el.manualRateInput.value = '';
+        recalculate();
+      });
+
+      el.clearFxOverrides.addEventListener('click', () => {
+        el.manualEurInput.value = '';
+        el.manualVndInput.value = '';
+        recalculate();
+      });
+
+      el.manualRefreshBtn.addEventListener('click', loadRates);
+
+      // Initialize
+      applyDefaultFees();
+      populateRateOptions();
+      loadRates();
+      startCountdown();
+      state.refreshTimer = setInterval(loadRates, REFRESH_INTERVAL_MS);
+    })();
+  </script>
+</body>
+</html>
